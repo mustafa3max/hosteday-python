@@ -22,12 +22,14 @@ dist/
 .coverage
 htmlcov/
 
-# Local secrets & HosteDay runtime files
+# Local secrets & HosteDay runtime files (only *.example.json templates are tracked)
 .env
 .env.*
 hosteday_config.json
-!examples/hosteday_config.json
+firebase-config.json
 .hosteday_session.json
+.hosteday_web_session.json
+.hosteday_prefs.json
 
 # IDE & OS metadata
 .vscode/

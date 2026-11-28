@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hosteday-web-example"
+version = "0.1.0"
+description = "Consumer-grade HosteDay Auctions & Marketplace Web App powered by hosteday_python."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "hosteday_python>=0.1.0",
+]
+
+[project.scripts]
+hosteday-web = "app.main:run"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

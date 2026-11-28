@@ -1,0 +1,48 @@
+name: CI — Lint, Type Check, Test & Build
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install package with dev and build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" build twine
+
+      - name: Run ruff linter
+        run: ruff check src tests examples
+
+      - name: Run mypy strict type checking
+        run: mypy src
+
+      - name: Run pytest suite
+        run: pytest -v
+
+      - name: Build sdist & wheel and verify with twine
+        run: |
+          python -m build
+          twine check dist/*

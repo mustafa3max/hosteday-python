@@ -167,3 +167,87 @@ async def test_realtime_channel_validation_and_missing_token_auth_error() -> Non
                 channel_type=HostedayChannelType.PRIVATE,
             )
         assert err.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_presence_channel_data_str_root_hash_whisper_guard_and_rest_parity() -> None:
+    ws = FakeWebSocket()
+    rest_bodies: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/broadcasting/auth-manual":
+            # Server returns channel_data as None -> must become "{}" string on wire
+            return httpx.Response(200, json={"auth": "k:sig_presence", "channel_data": None})
+        if request.url.path == "/api/realtime/events/presence":
+            rest_bodies.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"success": True})
+        return httpx.Response(200, json={"success": True})
+
+    cfg = HostedayConfig(
+        project_domain="demo.hosteday.com",
+        pusher_key="k",
+        realtime_host="ws.hosteday.com",
+    )
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    async with HostedayClient(
+        config=cfg,
+        http_client=mock_http,
+        token_provider=StaticHostedayTokenProvider("jwt_ok"),
+        enable_active_probe=False,
+        ws_connector=lambda _uri: asyncio.sleep(0, result=ws),
+    ) as client:
+        await client.realtime.connect()
+        ws.push_server_frame(
+            {"event": "pusher:connection_established", "data": json.dumps({"socket_id": "9.1"})}
+        )
+        await asyncio.sleep(0.03)
+
+        presence = await client.realtime.subscribe_presence("auction.1")
+        sub_frame = next(f for f in ws.sent if f.get("event") == "pusher:subscribe")
+        assert isinstance(sub_frame["data"]["channel_data"], str)
+        assert sub_frame["data"]["channel_data"] == "{}"
+
+        # Whisper before subscription_succeeded must fail cleanly
+        from hosteday import HostedayException
+
+        with pytest.raises(HostedayException, match="before subscription has succeeded"):
+            await presence.whisper("new-bid", {"amount": 100})
+
+        # Root-level hash payload in pusher_internal:subscription_succeeded
+        received_lists: list[HostedayRealtimeEvent] = []
+        await client.realtime.listen_presence_members_list(
+            channel="auction.1",
+            on_event=lambda e: received_lists.append(e),
+        )
+        ws.push_server_frame(
+            {
+                "event": "pusher_internal:subscription_succeeded",
+                "channel": "presence-auction.1",
+                "data": json.dumps({"hash": {"7": {"name": "Kotlin User"}}}),
+            }
+        )
+        await asyncio.sleep(0.03)
+
+        assert presence.is_subscribed is True
+        assert presence.members == {"7": {"name": "Kotlin User"}}
+        assert len(received_lists) == 1
+
+        # Whisper now succeeds with exact Pusher v7 frame
+        await presence.whisper("new-bid", {"amount": 250})
+        whisper_frame = next(f for f in ws.sent if f.get("event") == "client-new-bid")
+        assert whisper_frame == {
+            "event": "client-new-bid",
+            "channel": "presence-auction.1",
+            "data": {"amount": 250},
+        }
+
+        # REST publish sends BOTH "data" and "payload" for Kotlin parity
+        await client.publish_presence_event(
+            channel="auction.1",
+            event="AuctionBidPlaced",
+            payload={"amount": 250, "platform": "python"},
+        )
+        assert rest_bodies[0]["channel"] == "presence-auction.1"
+        assert rest_bodies[0]["data"] == {"amount": 250, "platform": "python"}
+        assert rest_bodies[0]["payload"] == {"amount": 250, "platform": "python"}

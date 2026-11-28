@@ -67,9 +67,15 @@ class HostedayChannel:
         return ChannelSubscription(_cancel)
 
     async def whisper(self, event_name: str, data: Mapping[str, Any]) -> None:
-        """Sends a client-to-client whisper event (auto-prefixing ``client-``)."""
+        """Sends a client-to-client whisper event (auto-prefixing ``client-``) on a subscribed private/presence channel."""
         if self.channel_type is HostedayChannelType.PUBLIC:
             raise ValueError("Whisper (client-to-client) events require a private or presence channel.")
+        if not self.is_subscribed:
+            from hosteday.exceptions import HostedayException
+
+            raise HostedayException(
+                f'Cannot send whisper on "{self.name}" before subscription has succeeded.'
+            )
         clean_event = event_name.strip()
         if not clean_event:
             raise ValueError("Whisper event name cannot be empty.")
@@ -101,6 +107,11 @@ class HostedayChannel:
         )
 
         handlers = list(self._listeners.get(event_name, ()))
+        if event_name.startswith("."):
+            stripped = event_name[1:]
+            for h in self._listeners.get(stripped, ()):
+                if h not in handlers:
+                    handlers.append(h)
         for handler in handlers:
             result = handler(event)
             if inspect.isawaitable(result):
@@ -189,30 +200,56 @@ class PresenceChannel(HostedayChannel):
         ).payload
 
         if event_name == "pusher:subscription_succeeded":
-            presence = normalized.get("presence")
+            presence_raw = normalized.get("presence")
+            if isinstance(presence_raw, str):
+                try:
+                    presence_obj: Mapping[str, Any] = json.loads(presence_raw)
+                except json.JSONDecodeError:
+                    presence_obj = normalized
+            elif isinstance(presence_raw, Mapping):
+                presence_obj = presence_raw
+            else:
+                presence_obj = normalized
+
+            hash_raw = presence_obj.get("hash")
+            if isinstance(hash_raw, str):
+                try:
+                    parsed_hash = json.loads(hash_raw)
+                    member_hash: Mapping[str, Any] | None = (
+                        parsed_hash if isinstance(parsed_hash, Mapping) else None
+                    )
+                except json.JSONDecodeError:
+                    member_hash = None
+            elif isinstance(hash_raw, Mapping):
+                member_hash = hash_raw
+            else:
+                member_hash = None
+
             self._members.clear()
-            if isinstance(presence, Mapping):
-                member_hash = presence.get("hash")
-                if isinstance(member_hash, Mapping):
-                    for member_id, info in member_hash.items():
-                        self._members[str(member_id)] = (
-                            dict(info) if isinstance(info, Mapping) else {"id": str(member_id)}
-                        )
-                elif isinstance(presence.get("ids"), list):
-                    for member_id in presence["ids"]:
-                        sid = str(member_id)
-                        self._members[sid] = {"id": sid}
+            if member_hash is not None:
+                for member_id, info in member_hash.items():
+                    self._members[str(member_id)] = (
+                        dict(info) if isinstance(info, Mapping) else {"id": str(member_id)}
+                    )
+            elif isinstance(presence_obj.get("ids"), list):
+                for member_id in presence_obj["ids"]:
+                    sid = str(member_id)
+                    self._members[sid] = {"id": sid}
         elif event_name == "pusher:member_added":
-            member_id = normalized.get("id")
-            if member_id is not None:
+            added_id = normalized.get("id")
+            if added_id is None:
+                added_id = normalized.get("user_id")
+            if added_id is not None:
                 info = normalized.get("info")
-                self._members[str(member_id)] = (
-                    dict(info) if isinstance(info, Mapping) else {"id": str(member_id)}
+                self._members[str(added_id)] = (
+                    dict(info) if isinstance(info, Mapping) else {"id": str(added_id)}
                 )
         elif event_name == "pusher:member_removed":
-            member_id = normalized.get("id")
-            if member_id is not None:
-                self._members.pop(str(member_id), None)
+            removed_id = normalized.get("id")
+            if removed_id is None:
+                removed_id = normalized.get("user_id")
+            if removed_id is not None:
+                self._members.pop(str(removed_id), None)
 
         super().dispatch_event(event_name, data, raw=raw)
 

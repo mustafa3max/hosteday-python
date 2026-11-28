@@ -25,6 +25,7 @@ from hosteday.realtime.hosteday_realtime_client import (
     HostedayRealtimeClient,
     WebSocketConnector,
 )
+from hosteday.web.server import HostedayWebApp
 
 
 class _HostedayMeta(type):
@@ -117,6 +118,7 @@ class Hosteday(metaclass=_HostedayMeta):
         config: HostedayConfig | None = None,
         options: Mapping[str, Any] | None = None,
         config_path: str | Path | None = None,
+        firebase_config_path: str | Path | None = None,
         token_provider: HostedayTokenProvider | None = None,
         auth_storage: HostedayAuthStorage | None = None,
         connect_realtime: bool = True,
@@ -153,6 +155,7 @@ class Hosteday(metaclass=_HostedayMeta):
                 config=config,
                 options=options,
                 config_path=config_path,
+                firebase_config_path=firebase_config_path,
             )
             app_client = HostedayClient(
                 config=app_config,
@@ -207,13 +210,20 @@ class Hosteday(metaclass=_HostedayMeta):
         config: HostedayConfig | None,
         options: Mapping[str, Any] | None,
         config_path: str | Path | None,
+        firebase_config_path: str | Path | None = None,
     ) -> HostedayConfig:
         if config is not None:
             return config
         if options is not None:
-            return HostedayConfig.from_options(options)
+            return HostedayConfig.from_options(
+                options,
+                firebase_config_path=firebase_config_path,
+            )
         target_path = config_path if config_path is not None else cls.CONFIG_FILE_PATH
-        return HostedayConfig.from_file(target_path)
+        return HostedayConfig.from_file(
+            target_path,
+            firebase_config_path=firebase_config_path,
+        )
 
     @classmethod
     async def connect_realtime(cls) -> None:
@@ -222,6 +232,107 @@ class Hosteday(metaclass=_HostedayMeta):
     @classmethod
     async def disconnect_realtime(cls) -> None:
         await cls.realtime.disconnect()
+
+    @classmethod
+    def create_web_app(
+        cls,
+        *,
+        title: str = "HosteDay Web App",
+        config: HostedayConfig | None = None,
+        options: Mapping[str, Any] | None = None,
+        config_path: str | Path | None = None,
+        firebase_config_path: str | Path | None = None,
+        auth_storage: HostedayAuthStorage | None = None,
+        session_path: str | Path | None = None,
+        static_dir: str | Path | None = None,
+        connect_realtime: bool = False,
+        enable_active_probe: bool = True,
+        http_client: httpx.AsyncClient | None = None,
+        auto_initialize: bool = True,
+    ) -> HostedayWebApp:
+        """Creates an embedded ``HostedayWebApp`` with built-in BFF routes and SPA serving."""
+        return HostedayWebApp(
+            title=title,
+            config=config,
+            options=options,
+            config_path=config_path,
+            firebase_config_path=firebase_config_path,
+            auth_storage=auth_storage,
+            session_path=session_path,
+            static_dir=static_dir,
+            connect_realtime=connect_realtime,
+            enable_active_probe=enable_active_probe,
+            http_client=http_client,
+            auto_initialize=auto_initialize,
+        )
+
+    @classmethod
+    def serve_web(
+        cls,
+        *,
+        host: str = "127.0.0.1",
+        port: int = 8000,
+        log_level: str = "info",
+        title: str = "HosteDay Web App",
+        config: HostedayConfig | None = None,
+        options: Mapping[str, Any] | None = None,
+        config_path: str | Path | None = None,
+        firebase_config_path: str | Path | None = None,
+        auth_storage: HostedayAuthStorage | None = None,
+        session_path: str | Path | None = None,
+        static_dir: str | Path | None = None,
+        connect_realtime: bool = False,
+        enable_active_probe: bool = True,
+    ) -> None:
+        """Creates and immediately serves a ``HostedayWebApp``."""
+        web_app = cls.create_web_app(
+            title=title,
+            config=config,
+            options=options,
+            config_path=config_path,
+            firebase_config_path=firebase_config_path,
+            auth_storage=auth_storage,
+            session_path=session_path,
+            static_dir=static_dir,
+            connect_realtime=connect_realtime,
+            enable_active_probe=enable_active_probe,
+        )
+        web_app.serve(host=host, port=port, log_level=log_level)
+
+    @classmethod
+    def run_web(
+        cls,
+        *,
+        host: str = "127.0.0.1",
+        port: int = 8000,
+        log_level: str = "info",
+        title: str = "HosteDay Web App",
+        config: HostedayConfig | None = None,
+        options: Mapping[str, Any] | None = None,
+        config_path: str | Path | None = None,
+        firebase_config_path: str | Path | None = None,
+        auth_storage: HostedayAuthStorage | None = None,
+        session_path: str | Path | None = None,
+        static_dir: str | Path | None = None,
+        connect_realtime: bool = False,
+        enable_active_probe: bool = True,
+    ) -> None:
+        """Alias for :meth:`serve_web`."""
+        cls.serve_web(
+            host=host,
+            port=port,
+            log_level=log_level,
+            title=title,
+            config=config,
+            options=options,
+            config_path=config_path,
+            firebase_config_path=firebase_config_path,
+            auth_storage=auth_storage,
+            session_path=session_path,
+            static_dir=static_dir,
+            connect_realtime=connect_realtime,
+            enable_active_probe=enable_active_probe,
+        )
 
     @classmethod
     async def dispose(cls) -> None:

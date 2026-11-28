@@ -57,6 +57,7 @@ from hosteday.realtime import (
     PresenceChannel,
     RealtimeConnectionState,
 )
+from hosteday.web import HostedayWebApp, HostedayWebError
 
 __all__ = [
     "__version__",
@@ -95,6 +96,8 @@ __all__ = [
     "HostedayUrlResolver",
     "HostedayUser",
     "HostedayUserCredential",
+    "HostedayWebApp",
+    "HostedayWebError",
     "JsonFileHostedayAuthStorage",
     "KeyringHostedayAuthStorage",
     "MAX_FILTERS",

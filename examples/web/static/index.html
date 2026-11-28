@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title data-i18n="app_title">مزادات HosteDay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <!-- Persistent Top Header -->
+  <header class="brand-header">
+    <div class="brand-left">
+      <button id="mobileMenuBtn" class="icon-btn mobile-only" aria-label="Menu">☰</button>
+      <div class="brand-logo" id="brandLogo">
+        <img src="/static/assets/logo.png" alt="HosteDay" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+        <span class="logo-fallback" style="display:none;">H</span>
+      </div>
+      <div class="brand-titles">
+        <span class="brand-title" data-i18n="brand_title">مزادات HosteDay</span>
+        <span class="brand-subtitle" data-i18n="brand_subtitle">سوق المزادات والمنتجات الحية</span>
+      </div>
+    </div>
+
+    <div class="brand-actions">
+      <button id="statusBadge" class="status-pill status-online" type="button">
+        <span class="status-dot"></span>
+        <span id="statusText" data-i18n="status_connected">متصل</span>
+      </button>
+      <button id="langToggleBtn" class="icon-btn" type="button">EN</button>
+      <button id="themeToggleBtn" class="icon-btn" type="button">☀</button>
+    </div>
+  </header>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Auth Screens (Shown when signed out) -->
+  <main id="authScreen" class="auth-screen hidden">
+    <!-- Login Card -->
+    <section id="loginCard" class="auth-card card">
+      <h1 class="page-title" data-i18n="login_title">مرحباً بعودتك</h1>
+      <p class="muted-text" data-i18n="login_subtitle">سجّل الدخول للمشاركة في المزادات الحية وتصفح المنتجات.</p>
+      <form id="loginForm" class="stack-form">
+        <label class="field-group">
+          <span class="field-label" data-i18n="email_label">البريد الإلكتروني</span>
+          <input id="loginEmail" type="email" required autocomplete="email" data-i18n-placeholder="email_placeholder" placeholder="name@example.com" />
+        </label>
+        <label class="field-group">
+          <span class="field-label" data-i18n="password_label">كلمة المرور</span>
+          <input id="loginPassword" type="password" required autocomplete="current-password" data-i18n-placeholder="password_placeholder" placeholder="أدخل كلمة المرور" />
+        </label>
+        <div class="row-end">
+          <button type="button" id="goForgotBtn" class="ghost-btn" data-i18n="forgot_password_link">نسيت كلمة المرور؟</button>
+        </div>
+        <button type="submit" id="loginSubmitBtn" class="primary-btn full-width" data-i18n="sign_in_btn">تسجيل الدخول</button>
+      </form>
+      <div class="auth-footer">
+        <span class="muted-text" data-i18n="no_account_prompt">ليس لديك حساب؟</span>
+        <button type="button" id="goRegisterBtn" class="ghost-btn" data-i18n="create_account_link">إنشاء حساب جديد</button>
+      </div>
+    </section>
+
+    <!-- Register Card -->
+    <section id="registerCard" class="auth-card card hidden">
+      <h1 class="page-title" data-i18n="register_title">إنشاء حساب جديد</h1>
+      <p class="muted-text" data-i18n="register_subtitle">انضم الآن للمشاركة في المزادات الحية والحصول على أفضل العروض.</p>
+      <form id="registerForm" class="stack-form">
+        <label class="field-group">
+          <span class="field-label" data-i18n="full_name_label">الاسم الكامل</span>
+          <input id="regName" type="text" required data-i18n-placeholder="full_name_placeholder" placeholder="أدخل اسمك الكامل" />
+        </label>
+        <label class="field-group">
+          <span class="field-label" data-i18n="email_label">البريد الإلكتروني</span>
+          <input id="regEmail" type="email" required autocomplete="email" data-i18n-placeholder="email_placeholder" placeholder="name@example.com" />
+        </label>
+        <label class="field-group">
+          <span class="field-label" data-i18n="password_label">كلمة المرور</span>
+          <input id="regPassword" type="password" required autocomplete="new-password" data-i18n-placeholder="password_choose_placeholder" placeholder="اختر كلمة مرور قوية" />
+        </label>
+        <label class="field-group">
+          <span class="field-label" data-i18n="confirm_password_label">تأكيد كلمة المرور</span>
+          <input id="regConfirm" type="password" required autocomplete="new-password" data-i18n-placeholder="confirm_password_placeholder" placeholder="أعد إدخال كلمة المرور" />
+        </label>
+        <button type="submit" id="registerSubmitBtn" class="primary-btn full-width" data-i18n="create_account_btn">إنشاء الحساب</button>
+      </form>
+      <div class="auth-footer">
+        <span class="muted-text" data-i18n="have_account_prompt">لديك حساب بالفعل؟</span>
+        <button type="button" id="backLoginFromRegBtn" class="ghost-btn" data-i18n="sign_in_btn">تسجيل الدخول</button>
+      </div>
+    </section>
+
+    <!-- Forgot Password Card -->
+    <section id="forgotCard" class="auth-card card hidden">
+      <h1 class="page-title" data-i18n="forgot_title">استعادة كلمة المرور</h1>
+      <p class="muted-text" data-i18n="forgot_subtitle">أدخل بريدك الإلكتروني وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.</p>
+      <form id="forgotForm" class="stack-form">
+        <label class="field-group">
+          <span class="field-label" data-i18n="email_label">البريد الإلكتروني</span>
+          <input id="forgotEmail" type="email" required autocomplete="email" data-i18n-placeholder="email_placeholder" placeholder="name@example.com" />
+        </label>
+        <button type="submit" id="forgotSubmitBtn" class="primary-btn full-width" data-i18n="send_reset_btn">إرسال رابط الاستعادة</button>
+      </form>
+      <div class="auth-footer">
+        <button type="button" id="backLoginFromForgotBtn" class="ghost-btn" data-i18n="back_to_login">← العودة لتسجيل الدخول</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Authenticated Consumer App Shell -->
+  <div id="appShell" class="app-shell hidden">
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-section" data-i18n="nav_section">القائمة الرئيسية</div>
+      <nav class="sidebar-nav">
+        <button class="nav-btn active" data-view="auctions" type="button">
+          <span>🔨</span><span data-i18n="nav_auctions">المزادات الحية</span>
+        </button>
+        <button class="nav-btn" data-view="notes" type="button">
+          <span>📝</span><span data-i18n="nav_notes">الملاحظات</span>
+        </button>
+        <button class="nav-btn" data-view="notifications" type="button">
+          <span>🔔</span><span data-i18n="nav_notifications">الإشعارات</span>
+          <span id="notifUnreadBadge" class="badge-count hidden">0</span>
+        </button>
+        <button class="nav-btn" data-view="profile" type="button">
+          <span>👤</span><span data-i18n="nav_profile">الملف الشخصي</span>
+        </button>
+        <button class="nav-btn" data-view="settings" type="button">
+          <span>⚙</span><span data-i18n="nav_settings">الإعدادات</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer info-tile">
+        <div id="sidebarAvatar" class="avatar avatar-sm">U</div>
+        <div class="sidebar-user-meta">
+          <span class="field-label" data-i18n="sidebar_signed_in_as">مسجّل الدخول كـ</span>
+          <strong id="sidebarUserName">—</strong>
+        </div>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <!-- 1) Live Auctions View -->
+      <section id="view-auctions" class="page-view">
+        <div class="page-header">
+          <h1 class="page-title" data-i18n="auctions_title">المزادات الحية</h1>
+          <div class="header-controls">
+            <select id="auctionSelect" class="select-control"></select>
+            <button id="refreshAuctionsBtn" class="icon-btn" type="button" data-i18n="auctions_refresh">↻ تحديث</button>
+            <span id="liveBadge" class="status-pill status-offline">● ...</span>
+          </div>
+        </div>
+
+        <div class="card hero-auction">
+          <div class="hero-auction-info">
+            <h2 id="auctionTitle" class="page-title" data-i18n="auctions_loading">جاري تحميل المزادات المتاحة...</h2>
+            <p id="highestBidderLabel" class="muted-text">—</p>
+          </div>
+          <div class="hero-tiles">
+            <div class="accent-tile">
+              <span class="field-label" data-i18n="auctions_highest_price">أعلى مزايدة حالية</span>
+              <strong id="auctionPrice" class="price-value">—</strong>
+            </div>
+            <div class="info-tile">
+              <span class="field-label" data-i18n="auctions_time_left">الوقت المتبقي</span>
+              <strong id="auctionTimer" class="timer-value">--:--</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card bid-controls">
+          <div class="quick-bids">
+            <button class="primary-btn bid-action" data-inc="50" type="button" disabled>+$50</button>
+            <button class="primary-btn bid-action" data-inc="100" type="button" disabled>+$100</button>
+            <button class="primary-btn bid-action" data-inc="250" type="button" disabled>+$250</button>
+          </div>
+          <form id="customBidForm" class="custom-bid-row">
+            <input id="customBidInput" type="number" step="any" min="1" disabled data-i18n-placeholder="auctions_custom_bid_placeholder" placeholder="أدخل مبلغاً مخصصاً..." />
+            <button id="customBidBtn" class="secondary-btn" type="submit" disabled data-i18n="auctions_place_bid_btn">قدّم مزايدتك</button>
+          </form>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card panel-card">
+            <h3 id="participantsTitle" class="section-title">المشاركون النشطون (0)</h3>
+            <ul id="participantsList" class="clean-list"></ul>
+          </div>
+          <div class="card panel-card">
+            <h3 class="section-title" data-i18n="auctions_activity_title">أحدث المزايدات</h3>
+            <ul id="activityList" class="clean-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2) Notes View -->
+      <section id="view-notes" class="page-view hidden">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" data-i18n="notes_title">الملاحظات</h1>
+            <p class="muted-text" data-i18n="notes_subtitle">تصفح الملاحظات وأضف ملاحظاتك الشخصية بسهولة.</p>
+          </div>
+          <div class="header-controls">
+            <button id="openAddNoteBtn" class="primary-btn" type="button" data-i18n="notes_add_btn">+ ملاحظة جديدة</button>
+            <button id="refreshNotesBtn" class="icon-btn" type="button" data-i18n="notes_refresh">↻ تحديث</button>
+          </div>
+        </div>
+
+        <div class="market-toolbar">
+          <form id="notesSearchForm" class="search-form">
+            <input id="notesSearchInput" type="search" data-i18n-placeholder="notes_search_placeholder" placeholder="ابحث في الملاحظات..." />
+          </form>
+          <div class="filter-chips">
+            <button class="filter-chip active" data-notes-filter="all" type="button" data-i18n="notes_filter_all">الكل</button>
+            <button class="filter-chip" data-notes-filter="mine" type="button" data-i18n="notes_filter_mine">ملاحظاتي</button>
+          </div>
+        </div>
+
+        <p id="notesStatus" class="muted-text center-text hidden"></p>
+        <div id="notesGrid" class="notes-grid"></div>
+
+        <div class="pagination-bar">
+          <button id="prevNotesPageBtn" class="secondary-btn" type="button" data-i18n="notes_prev_page">السابق</button>
+          <span id="notesPageInfoLabel" class="muted-text">1 / 1</span>
+          <button id="nextNotesPageBtn" class="secondary-btn" type="button" data-i18n="notes_next_page">التالي</button>
+        </div>
+      </section>
+
+      <!-- 3) Notifications View -->
+      <section id="view-notifications" class="page-view hidden">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" data-i18n="notif_title">الإشعارات</h1>
+            <p class="muted-text" data-i18n="notif_subtitle">جميع التنبيهات والتحديثات الفورية الخاصة بحسابك ومزاداتك.</p>
+          </div>
+          <div class="header-controls">
+            <button id="enablePushBtn" class="primary-btn hidden" type="button" data-i18n="notif_enable_push">تفعيل إشعارات المتصفح</button>
+            <button id="clearNotifsBtn" class="icon-btn" type="button" data-i18n="notif_clear_all">مسح الكل</button>
+          </div>
+        </div>
+
+        <div id="notifEmptyState" class="card empty-state">
+          <div class="empty-icon">🔔</div>
+          <h3 class="section-title" data-i18n="notif_empty_title">لا توجد إشعارات جديدة</h3>
+          <p class="muted-text" data-i18n="notif_empty_body">ستظهر هنا تنبيهات المزادات والعروض وتحديثات حسابك فور وصولها.</p>
+        </div>
+        <div id="notifFeed" class="notif-feed"></div>
+      </section>
+
+      <!-- 4) Full-Width Profile View -->
+      <section id="view-profile" class="page-view hidden">
+        <div class="page-header">
+          <h1 class="page-title" data-i18n="profile_title">الملف الشخصي</h1>
+          <button id="reloadProfileBtn" class="icon-btn" type="button" data-i18n="profile_refresh">↻ تحديث</button>
+        </div>
+
+        <!-- Full-Width Hero Card -->
+        <div class="card profile-hero">
+          <button id="profileAvatarBtn" class="avatar-btn" type="button" title="Zoom">
+            <div id="profileAvatar" class="avatar avatar-lg">U</div>
+            <span class="avatar-zoom-overlay">🔍</span>
+          </button>
+          <div class="profile-hero-meta">
+            <h2 id="profileNameDisplay" class="page-title">—</h2>
+            <p id="profileEmailDisplay" class="muted-text">—</p>
+            <div class="badge-row">
+              <span id="profileVerifiedBadge" class="badge-pill badge-warn">—</span>
+              <span class="muted-text small-text" data-i18n="profile_zoom_hint">انقر على الصورة الشخصية لعرضها بالحجم الكامل</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Balanced 2-Column Responsive Grid -->
+        <div class="two-col-grid">
+          <div class="card panel-card">
+            <h3 class="section-title" data-i18n="profile_info_section">المعلومات الشخصية</h3>
+            <form id="updateNameForm" class="stack-form">
+              <label class="field-group">
+                <span class="field-label" data-i18n="profile_display_name">الاسم المعروض</span>
+                <div class="inline-row">
+                  <input id="profileNameInput" type="text" required data-i18n-placeholder="profile_display_name_placeholder" placeholder="أدخل اسمك المعروض" />
+                  <button type="submit" class="primary-btn" data-i18n="profile_save_name">حفظ الاسم</button>
+                </div>
+              </label>
+            </form>
+
+            <hr class="divider" />
+
+            <h3 class="section-title" data-i18n="profile_avatar_section">الصورة الشخصية</h3>
+            <p class="muted-text" data-i18n="profile_avatar_hint">اختر صورة واضحة بصيغة PNG أو JPG أو WEBP لتحديث صورتك الشخصية.</p>
+            <div>
+              <input id="avatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              <button id="changeAvatarBtn" class="secondary-btn" type="button" data-i18n="profile_change_avatar">تغيير الصورة الشخصية</button>
+            </div>
+          </div>
+
+          <div class="card panel-card">
+            <h3 class="section-title" data-i18n="profile_security_section">الأمان والحساب</h3>
+            <div class="stack-actions">
+              <button id="verifyEmailBtn" class="secondary-btn full-width" type="button" data-i18n="profile_verify_email_btn">إرسال رسالة توثيق البريد</button>
+              <button id="changePwdBtn" class="secondary-btn full-width" type="button" data-i18n="profile_change_password_btn">تغيير كلمة المرور</button>
+            </div>
+            <hr class="divider" />
+            <div class="danger-row">
+              <button id="profileSignOutBtn" class="secondary-btn" type="button" data-i18n="profile_sign_out_btn">تسجيل الخروج</button>
+              <button id="deleteAccountBtn" class="danger-btn" type="button" data-i18n="profile_delete_account_btn">حذف الحساب</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5) Settings View -->
+      <section id="view-settings" class="page-view hidden">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" data-i18n="settings_title">الإعدادات</h1>
+            <p class="muted-text" data-i18n="settings_subtitle">خصّص مظهر التطبيق ولغته وتفضيلات التنبيهات.</p>
+          </div>
+        </div>
+
+        <div class="card panel-card">
+          <h3 class="section-title" data-i18n="settings_appearance_section">المظهر واللغة</h3>
+          <div class="setting-row">
+            <span data-i18n="settings_theme_label">المظهر</span>
+            <div class="btn-group">
+              <button id="setDarkThemeBtn" class="secondary-btn" type="button" data-i18n="settings_theme_dark">☾ الوضع الليلي (HosteDay Dark)</button>
+              <button id="setLightThemeBtn" class="secondary-btn" type="button" data-i18n="settings_theme_light">☀ الوضع النهاري (HosteDay Light)</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span data-i18n="settings_language_label">اللغة</span>
+            <div class="btn-group">
+              <button id="setArLangBtn" class="secondary-btn" type="button">العربية</button>
+              <button id="setEnLangBtn" class="secondary-btn" type="button">English</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card panel-card">
+          <h3 class="section-title" data-i18n="settings_notif_section">تنبيهات المتصفح</h3>
+          <label class="switch-row">
+            <input id="pushToggleCheckbox" type="checkbox" />
+            <span data-i18n="settings_notif_toggle">تفعيل إشعارات المتصفح الفورية للمزادات والتنبيهات</span>
+          </label>
+        </div>
+
+        <div class="card setting-row">
+          <h3 class="section-title" data-i18n="settings_account_section">الحساب</h3>
+          <button id="settingsSignOutBtn" class="danger-btn" type="button" data-i18n="settings_sign_out_btn">تسجيل الخروج من هذا الجهاز</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Avatar Lightbox Modal -->
+  <div id="avatarLightbox" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card lightbox-card">
+      <div class="modal-header">
+        <h3 class="section-title" data-i18n="profile_lightbox_title">الصورة الشخصية</h3>
+        <button id="closeLightboxBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImage" src="" alt="Profile Photo" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Note Details Modal -->
+  <div id="noteDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card product-modal-card">
+      <div class="modal-header">
+        <div class="badge-row">
+          <h3 id="noteModalTitle" class="section-title" style="margin:0"></h3>
+          <span id="noteModalBadge" class="badge-pill badge-verified"></span>
+        </div>
+        <button id="closeNoteDetailBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="product-modal-body">
+        <p id="noteModalBody" class="note-full-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Note Modal -->
+  <div id="addNoteModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card product-modal-card">
+      <div class="modal-header">
+        <h3 class="section-title" style="margin:0" data-i18n="notes_new_modal_title">إضافة ملاحظة جديدة</h3>
+        <button id="closeAddNoteBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <form id="addNoteForm" class="stack-form">
+        <label class="field-group">
+          <span class="field-label" data-i18n="notes_content_label">نص الملاحظة</span>
+          <textarea id="newNoteTextarea" rows="4" required data-i18n-placeholder="notes_content_placeholder" placeholder="اكتب ملاحظتك هنا..."></textarea>
+        </label>
+        <div class="row-end">
+          <button type="submit" class="primary-btn" data-i18n="notes_save_btn">حفظ الملاحظة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

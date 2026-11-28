@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from hosteday import HostedayConfig, HostedayStaticPages, HostedayUrlResolver
@@ -88,3 +91,61 @@ def test_config_from_env() -> None:
     assert cfg.realtime_port == 6001
     assert cfg.features.is_notifications_enabled is False
     assert cfg.features.is_realtime_enabled is True
+
+
+def test_config_auto_loads_sibling_firebase_config_json(tmp_path: Path) -> None:
+    hosteday_cfg = tmp_path / "hosteday_config.json"
+    hosteday_cfg.write_text(
+        json.dumps(
+            {
+                "project_domain": "demo.hosteday.com",
+                "project_api_key": "hd_test_key",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    firebase_payload = {
+        "apiKey": "AIzaSyTestKey123",
+        "appId": "1:1234567890:web:abcdef123456",
+        "messagingSenderId": "1234567890",
+        "projectId": "hosteday-demo-fb",
+        "authDomain": "hosteday-demo-fb.firebaseapp.com",
+        "storageBucket": "hosteday-demo-fb.firebasestorage.app",
+        "measurementId": "G-TEST1234",
+        "vapidKey": "BPTestVapidKey",
+    }
+
+    # 1) Sibling firebase-config.json next to hosteday_config.json
+    fb_file = tmp_path / "firebase-config.json"
+    fb_file.write_text(json.dumps(firebase_payload), encoding="utf-8")
+
+    cfg = HostedayConfig.from_file(hosteday_cfg)
+    assert cfg.has_firebase_config is True
+    assert cfg.firebase_api_key == "AIzaSyTestKey123"
+    assert cfg.firebase_app_id == "1:1234567890:web:abcdef123456"
+    assert cfg.firebase_messaging_sender_id == "1234567890"
+    assert cfg.firebase_project_id == "hosteday-demo-fb"
+    assert cfg.firebase_auth_domain == "hosteday-demo-fb.firebaseapp.com"
+    assert cfg.firebase_storage_bucket == "hosteday-demo-fb.firebasestorage.app"
+    assert cfg.firebase_measurement_id == "G-TEST1234"
+    assert cfg.firebase_vapid_key == "BPTestVapidKey"
+
+    # 2) Nested web/firebase-config.json when sibling is absent
+    fb_file.unlink()
+    web_dir = tmp_path / "web"
+    web_dir.mkdir()
+    web_fb_file = web_dir / "firebase-config.json"
+    web_fb_file.write_text(json.dumps(firebase_payload), encoding="utf-8")
+
+    cfg_web = HostedayConfig.from_file(hosteday_cfg)
+    assert cfg_web.firebase_project_id == "hosteday-demo-fb"
+    assert cfg_web.firebase_api_key == "AIzaSyTestKey123"
+
+    # 3) Explicit firebase_config_path via from_options()
+    cfg_opts = HostedayConfig.from_options(
+        {"project_domain": "demo.hosteday.com"},
+        firebase_config_path=web_fb_file,
+    )
+    assert cfg_opts.firebase_app_id == "1:1234567890:web:abcdef123456"
+    assert cfg_opts.firebase_vapid_key == "BPTestVapidKey"

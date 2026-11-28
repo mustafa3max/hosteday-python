@@ -38,6 +38,9 @@ classifiers = [
 dependencies = [
     "httpx>=0.27.0,<1.0.0",
     "websockets>=13.0,<16.0",
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.30.0,<1.0.0",
+    "python-multipart>=0.0.9,<1.0.0",
 ]
 
 [project.optional-dependencies]
@@ -77,6 +80,34 @@ path = "src/hosteday/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hosteday", "src/hosteday_python"]
+exclude = [
+    "**/.env",
+    "**/.env.*",
+    "**/hosteday_config.json",
+    "**/firebase-config.json",
+    "**/.hosteday_session.json",
+    "**/.hosteday_web_session.json",
+    "**/.hosteday_prefs.json",
+]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/**",
+    "tests/**",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "pyproject.toml",
+]
+exclude = [
+    "**/.env",
+    "**/.env.*",
+    "**/hosteday_config.json",
+    "**/firebase-config.json",
+    "**/.hosteday_session.json",
+    "**/.hosteday_web_session.json",
+    "**/.hosteday_prefs.json",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

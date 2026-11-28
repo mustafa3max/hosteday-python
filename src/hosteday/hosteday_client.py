@@ -22,6 +22,7 @@ from hosteday.auth.hosteday_token_provider import (
 from hosteday.config.hosteday_config import HostedayConfig
 from hosteday.config.hosteday_url_resolver import HostedayStaticPages
 from hosteday.connectivity.hosteday_connectivity import HostedayConnectivity
+from hosteday.exceptions import HostedayException
 from hosteday.features.hosteday_features import HostedayFeatures
 from hosteday.http.hosteday_http_client import HostedayHttpClient
 from hosteday.http.hosteday_response_reader import HostedayPage, HostedayResponseReader
@@ -220,6 +221,7 @@ class HostedayClient:
         path: str,
         *,
         page: int | None = None,
+        per_page: int | None = None,
         search: str | None = None,
         filters: Mapping[str, Any] | None = None,
         relation_field: str | None = None,
@@ -229,13 +231,17 @@ class HostedayClient:
         headers: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> HostedayPage[dict[str, Any]]:
-        """Fetches one paginated page, strictly unwrapping the HosteDay pagination envelope."""
+        """Fetches one paginated page, unwrapping the HosteDay pagination or flat-list envelope."""
         if page is not None and (type(page) is not int or page < 1):
             raise ValueError("page must be a positive integer.")
+        if per_page is not None and (type(per_page) is not int or per_page < 1):
+            raise ValueError("per_page must be a positive integer.")
 
         merged_query: dict[str, Any] = dict(query_parameters) if query_parameters else {}
         if page is not None:
             merged_query["page"] = page
+        if per_page is not None:
+            merged_query["per_page"] = per_page
 
         response = await self.get(
             path,
@@ -287,8 +293,8 @@ class HostedayClient:
         headers: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> dict[str, Any]:
-        """Creates a new resource at ``path`` via authenticated ``POST``."""
-        return await self.post(
+        """Creates a new resource at ``path`` via authenticated ``POST`` and unwraps the record."""
+        response = await self.post(
             path,
             body=body,
             query_parameters=query_parameters,
@@ -296,6 +302,7 @@ class HostedayClient:
             headers=headers,
             timeout=timeout,
         )
+        return HostedayResponseReader.unwrap_record(response)
 
     async def update(
         self,
@@ -311,20 +318,26 @@ class HostedayClient:
         timeout: float | None = None,
         partial: bool = True,
     ) -> dict[str, Any]:
-        """Updates a resource by ``id`` (``PATCH`` when ``partial=True``, ``PUT`` otherwise)."""
+        """Updates a resource by ``id`` (auto-falling back from ``PATCH`` to ``PUT`` on 404/405) and unwraps the record."""
         if partial:
-            return await self.patch(
-                path,
-                id=id,
-                body=body,
-                relation_field=relation_field,
-                relation_value=relation_value,
-                query_parameters=query_parameters,
-                with_auth=with_auth,
-                headers=headers,
-                timeout=timeout,
-            )
-        return await self.put(
+            try:
+                response = await self.patch(
+                    path,
+                    id=id,
+                    body=body,
+                    relation_field=relation_field,
+                    relation_value=relation_value,
+                    query_parameters=query_parameters,
+                    with_auth=with_auth,
+                    headers=headers,
+                    timeout=timeout,
+                )
+                return HostedayResponseReader.unwrap_record(response)
+            except HostedayException as exc:
+                if exc.status_code not in {404, 405}:
+                    raise
+
+        response = await self.put(
             path,
             id=id,
             body=body,
@@ -335,6 +348,7 @@ class HostedayClient:
             headers=headers,
             timeout=timeout,
         )
+        return HostedayResponseReader.unwrap_record(response)
 
     async def delete(
         self,
@@ -349,8 +363,8 @@ class HostedayClient:
         headers: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> dict[str, Any]:
-        """Deletes a resource at ``path`` (with optional ``id``)."""
-        return await self.http.delete(
+        """Deletes a resource at ``path`` (with optional ``id``) and returns a normalized result."""
+        response = await self.http.delete(
             path,
             id=id,
             body=body,
@@ -361,6 +375,7 @@ class HostedayClient:
             headers=headers,
             timeout=timeout,
         )
+        return HostedayResponseReader.unwrap_delete(response)
 
     # ------------------------------------------------------------------
     # Low-Level HTTP Methods
@@ -496,13 +511,15 @@ class HostedayClient:
         event: str,
         payload: Mapping[str, Any],
     ) -> dict[str, Any]:
+        payload_dict = dict(payload)
         return await self.post(
             self.config.public_events_path,
             with_auth=False,
             body={
                 "channel": channel.strip(),
                 "event": event,
-                "payload": dict(payload),
+                "data": payload_dict,
+                "payload": payload_dict,
             },
         )
 
@@ -515,13 +532,15 @@ class HostedayClient:
     ) -> dict[str, Any]:
         cleaned = channel.strip()
         normalized = cleaned if cleaned.startswith("private-") else f"private-{cleaned}"
+        payload_dict = dict(payload)
         return await self.post(
             self.config.private_events_path,
             with_auth=True,
             body={
                 "channel": normalized,
                 "event": event,
-                "payload": dict(payload),
+                "data": payload_dict,
+                "payload": payload_dict,
             },
         )
 
@@ -534,13 +553,15 @@ class HostedayClient:
     ) -> dict[str, Any]:
         cleaned = channel.strip()
         normalized = cleaned if cleaned.startswith("presence-") else f"presence-{cleaned}"
+        payload_dict = dict(payload)
         return await self.post(
             self.config.presence_events_path,
             with_auth=True,
             body={
                 "channel": normalized,
                 "event": event,
-                "payload": dict(payload),
+                "data": payload_dict,
+                "payload": payload_dict,
             },
         )
 

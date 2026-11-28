@@ -15,8 +15,9 @@ from hosteday import (
 
 
 async def main() -> None:
+    """Run an end-to-end demonstration of all seven HosteDay Python SDK modules."""
     await Hosteday.initialize_app(
-        config_path=Path(__file__).with_name("hosteday_config.json"),
+        config_path=Path(__file__).resolve().parents[1] / "config" / "hosteday_config.json",
         auth_storage=JsonFileHostedayAuthStorage(Path(".hosteday_session.json")),
         connect_realtime=True,
     )
@@ -63,6 +64,7 @@ async def main() -> None:
 
         # Realtime (Public + Presence + Whisper + REST Publish)
         def on_bid(event: HostedayRealtimeEvent) -> None:
+            """Handle incoming bid events on the public auction channel."""
             print(f"[{event.channel_name}] {event.name}: {event.payload}")
 
         await Hosteday.realtime.listen_public(

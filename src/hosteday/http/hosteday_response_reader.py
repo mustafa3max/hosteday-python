@@ -56,8 +56,36 @@ class HostedayResponseReader:
 
     @classmethod
     def index(cls, response: Mapping[str, Any]) -> HostedayPage[dict[str, Any]]:
-        """Reads and strictly validates a paginated ``index`` response."""
-        data = cls._extract_data(response, "index")
+        """Reads and validates either a paginated or flat-list ``index`` response."""
+        success = response.get("success")
+        if success is False:
+            cls._fail(response, "index operation failed")
+        if "success" in response and success is not True:
+            cls._fail(response, "index.success must be true")
+
+        raw_data = response.get("data")
+
+        # 1) Direct unpaginated list: {"success": true, "data": [...]}
+        if isinstance(raw_data, list):
+            if any(not isinstance(item, Mapping) for item in raw_data):
+                cls._fail(response, "index.data must be a list of objects")
+            items = [dict(item) for item in raw_data]
+            count = len(items)
+            return HostedayPage(
+                items=items,
+                current_page=1,
+                per_page=max(count, 1),
+                from_index=1 if count > 0 else 0,
+                to_index=count,
+                total=count,
+                last_page=1,
+            )
+
+        # 2) Paginated envelope: {"success": true, "data": {"data": [...], "current_page": 1, ...}}
+        if not isinstance(raw_data, Mapping):
+            cls._fail(response, "index.data must be an object or a list of objects")
+
+        data = raw_data
         raw_items = data.get("data")
         if not isinstance(raw_items, list) or any(
             not isinstance(item, Mapping) for item in raw_items
@@ -96,6 +124,28 @@ class HostedayResponseReader:
     def show(cls, response: Mapping[str, Any]) -> dict[str, Any]:
         """Reads and strictly validates a single-record ``show`` response."""
         return dict(cls._extract_data(response, "show"))
+
+    @classmethod
+    def unwrap_record(cls, response: Mapping[str, Any]) -> dict[str, Any]:
+        """Unwraps ``{"success": true, "data": {...}}`` to the record dict, or returns clean dict as-is."""
+        if response.get("success") is False:
+            cls._fail(response, "record operation failed")
+        data = response.get("data")
+        if isinstance(data, Mapping):
+            return dict(data)
+        return dict(response)
+
+    @classmethod
+    def unwrap_delete(cls, response: Mapping[str, Any]) -> dict[str, Any]:
+        """Unwraps a delete response and ensures ``{"deleted": True, ...}``."""
+        if response.get("success") is False:
+            cls._fail(response, "delete operation failed")
+        data = response.get("data")
+        if isinstance(data, Mapping):
+            return {"deleted": True, **dict(data)}
+        if not response:
+            return {"deleted": True}
+        return {"deleted": True, **dict(response)}
 
     @classmethod
     def _extract_data(cls, response: Mapping[str, Any], operation: str) -> Mapping[str, Any]:

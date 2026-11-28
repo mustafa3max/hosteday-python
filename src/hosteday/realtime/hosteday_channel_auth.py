@@ -132,7 +132,8 @@ class HostedayChannelAuthorizationDelegate:
         if channel_type is HostedayChannelType.PRESENCE:
             raw_channel_data = payload.get("channel_data")
             if isinstance(raw_channel_data, str):
-                channel_data = raw_channel_data
+                cleaned_cd = raw_channel_data.strip()
+                channel_data = cleaned_cd if cleaned_cd else "{}"
             elif raw_channel_data is not None:
                 channel_data = json.dumps(raw_channel_data, separators=(",", ":"))
             else:

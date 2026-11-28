@@ -90,15 +90,15 @@ async def test_crud_index_show_create_update_delete_and_filters() -> None:
         assert shown["id"] == "a/b"
 
         created = await client.create("/products", body={"name": "Phone"})
-        assert created["data"]["id"] == 99
+        assert created["id"] == 99
         assert captured[2].headers["Authorization"] == "Bearer user_jwt"
         assert captured[2].headers["Content-Type"] == "application/json"
 
         updated = await client.update("/products", id=99, body={"name": "New"})
-        assert updated["data"]["name"] == "New"
+        assert updated["name"] == "New"
 
         deleted = await client.delete("/products", id=99)
-        assert deleted == {}
+        assert deleted == {"deleted": True}
 
 
 @pytest.mark.asyncio

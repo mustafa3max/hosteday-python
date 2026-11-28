@@ -1,0 +1,17 @@
+{
+    "app_name": "HosteDay Auctions",
+    "project_domain": "your-project.hosteday.com",
+    "api_base_url": "https://your-project.hosteday.com",
+    "project_api_key": "YOUR_PROJECT_API_KEY",
+    "realtime_app_key": "YOUR_REVERB_APP_KEY",
+    "realtime_host": "ws1.hosteday.com",
+    "realtime_port": 8080,
+    "realtime_scheme": "wss",
+    "notifications_enabled": true,
+    "jobs_enabled": true,
+    "features": {
+        "push_notifications": true,
+        "realtime_websockets": true,
+        "database_management": true
+    }
+}

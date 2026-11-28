@@ -104,6 +104,7 @@ class HostedayRealtimeClient:
 
         self._channels: dict[str, HostedayChannel] = {}
         self._subscriptions: dict[str, list[ChannelSubscription]] = {}
+        self._subscribed_or_pending: set[str] = set()
 
         self._ws: WebSocketProtocol | None = None
         self._socket_id: str | None = None
@@ -240,6 +241,7 @@ class HostedayRealtimeClient:
         for channel in self._channels.values():
             channel.clear_listeners()
         self._channels.clear()
+        self._subscribed_or_pending.clear()
 
         self._socket_id = None
         self._connection_state.emit(RealtimeConnectionState.DISCONNECTED)
@@ -466,6 +468,7 @@ class HostedayRealtimeClient:
             sub.cancel()
 
         removed = self._channels.pop(resolved_key, None)
+        self._subscribed_or_pending.discard(resolved_key)
         if removed is not None:
             removed.clear_listeners()
             if self.is_connected and self._ws is not None:
@@ -576,7 +579,16 @@ class HostedayRealtimeClient:
             return
 
         if event_name == "pusher:error":
-            self._report_error(f"Pusher/Reverb server error: {data}")
+            err_detail = HostedayRealtimeEvent.from_raw(
+                name=event_name,
+                channel_name=str(channel_name or ""),
+                data=data,
+            ).payload
+            code = err_detail.get("code")
+            msg = err_detail.get("message") or data
+            code_part = f" (code {code})" if code is not None else ""
+            ch_part = f" on {channel_name}" if channel_name else ""
+            self._report_error(f"Pusher/Reverb server error{code_part}{ch_part}: {msg}")
             return
 
         if isinstance(channel_name, str) and channel_name.strip():
@@ -648,6 +660,7 @@ class HostedayRealtimeClient:
     def _handle_unexpected_disconnect(self) -> None:
         self._ws = None
         self._socket_id = None
+        self._subscribed_or_pending.clear()
         for ch in self._channels.values():
             ch.is_subscribed = False
         self._is_connected_state.emit(False)
@@ -675,6 +688,7 @@ class HostedayRealtimeClient:
             return
 
     async def _resubscribe_all_channels(self) -> None:
+        self._subscribed_or_pending.clear()
         for ch in list(self._channels.values()):
             try:
                 await self._subscribe_channel_on_socket(ch)
@@ -682,22 +696,38 @@ class HostedayRealtimeClient:
                 self._report_error(f'Channel subscribe failed for "{ch.name}": {exc}')
 
     async def _subscribe_channel_if_connected(self, channel: HostedayChannel) -> None:
-        if self.is_connected and self._socket_id and self._ws is not None:
+        if (
+            self.is_connected
+            and self._socket_id
+            and self._ws is not None
+            and channel.name not in self._subscribed_or_pending
+        ):
             await self._subscribe_channel_on_socket(channel)
 
     async def _subscribe_channel_on_socket(self, channel: HostedayChannel) -> None:
+        self._subscribed_or_pending.add(channel.name)
         data_obj: dict[str, Any] = {"channel": channel.name}
         if channel.channel_type is not HostedayChannelType.PUBLIC:
             if not self._socket_id:
+                self._subscribed_or_pending.discard(channel.name)
                 return
-            auth_data = await self._auth_delegate.authorize(
-                socket_id=self._socket_id,
-                channel_name=channel.name,
-                channel_type=channel.channel_type,
-            )
+            try:
+                auth_data = await self._auth_delegate.authorize(
+                    socket_id=self._socket_id,
+                    channel_name=channel.name,
+                    channel_type=channel.channel_type,
+                )
+            except Exception as exc:
+                self._subscribed_or_pending.discard(channel.name)
+                self._report_error(f'Channel authorization failed for "{channel.name}": {exc}')
+                raise
             data_obj["auth"] = auth_data.auth
             if auth_data.channel_data is not None:
-                data_obj["channel_data"] = auth_data.channel_data
+                data_obj["channel_data"] = (
+                    auth_data.channel_data
+                    if isinstance(auth_data.channel_data, str)
+                    else json.dumps(auth_data.channel_data, separators=(",", ":"))
+                )
             if auth_data.shared_secret is not None:
                 channel.shared_secret = auth_data.shared_secret
 

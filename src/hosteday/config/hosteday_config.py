@@ -104,8 +104,26 @@ class HostedayConfig:
         object.__setattr__(self, "realtime_scheme", normalized_scheme)
 
     @classmethod
-    def from_options(cls, options: Mapping[str, Any]) -> HostedayConfig:
+    def from_options(
+        cls,
+        options: Mapping[str, Any],
+        *,
+        firebase_config_path: str | Path | None = None,
+    ) -> HostedayConfig:
         """Creates a typed ``HostedayConfig`` from a dictionary of canonical or legacy options."""
+        effective_options: dict[str, Any] = dict(options)
+        fb_path_arg = firebase_config_path or _string_option(
+            effective_options, ("firebase_config_path", "firebaseConfigPath")
+        )
+        fb_overrides = _load_firebase_config_options(
+            explicit_path=fb_path_arg,
+            search_dir=None if fb_path_arg is not None else Path.cwd(),
+        )
+        for key, value in fb_overrides.items():
+            if not effective_options.get(key):
+                effective_options[key] = value
+        options = effective_options
+
         raw_domain = _string_option(options, (HostedayOptionKeys.PROJECT_DOMAIN, "domain"))
         raw_base = _string_option(
             options,
@@ -238,8 +256,14 @@ class HostedayConfig:
         path: str | Path = "hosteday_config.json",
         *,
         overrides: Mapping[str, Any] | None = None,
+        firebase_config_path: str | Path | None = None,
     ) -> HostedayConfig:
-        """Loads ``HostedayConfig`` from a JSON configuration file."""
+        """Loads ``HostedayConfig`` from a JSON configuration file.
+
+        Automatically discovers and merges a sibling ``firebase-config.json`` (in the same
+        directory as ``path`` or in a ``web/`` subdirectory) unless ``firebase_config_path``
+        points to a specific file.
+        """
         file_path = Path(path)
         try:
             raw_text = file_path.read_text(encoding="utf-8")
@@ -265,7 +289,15 @@ class HostedayConfig:
                 f'Invalid configuration format in "{file_path}": expected a JSON object.'
             )
 
-        merged: dict[str, Any] = {HostedayOptionKeys.JOBS_PATH: "/api/jobs", **decoded}
+        fb_options = _load_firebase_config_options(
+            explicit_path=firebase_config_path,
+            search_dir=file_path.parent,
+        )
+        merged: dict[str, Any] = {
+            HostedayOptionKeys.JOBS_PATH: "/api/jobs",
+            **fb_options,
+            **decoded,
+        }
         if overrides:
             merged.update(overrides)
 
@@ -417,6 +449,14 @@ class HostedayConfig:
         return bool(self.pusher_key.strip() and self.realtime_host.strip())
 
     @property
+    def has_firebase_config(self) -> bool:
+        return bool(
+            (self.firebase_api_key or "").strip()
+            and (self.firebase_app_id or "").strip()
+            and (self.firebase_project_id or "").strip()
+        )
+
+    @property
     def realtime_url(self) -> str:
         resolved_host = HostedayUrlResolver.normalize_realtime_host(self.realtime_host)
         resolved_port = HostedayUrlResolver.resolve_realtime_port(
@@ -429,6 +469,71 @@ class HostedayConfig:
     def uri(self, path: str) -> str:
         """Resolves a REST API path against the configured API base URL."""
         return self.urls.api(path)
+
+
+_FIREBASE_JSON_FIELD_MAP: dict[str, str] = {
+    "apiKey": HostedayOptionKeys.FIREBASE_API_KEY,
+    "appId": HostedayOptionKeys.FIREBASE_APP_ID,
+    "messagingSenderId": HostedayOptionKeys.FIREBASE_MESSAGING_SENDER_ID,
+    "projectId": HostedayOptionKeys.FIREBASE_PROJECT_ID,
+    "authDomain": HostedayOptionKeys.FIREBASE_AUTH_DOMAIN,
+    "storageBucket": HostedayOptionKeys.FIREBASE_STORAGE_BUCKET,
+    "measurementId": HostedayOptionKeys.FIREBASE_MEASUREMENT_ID,
+    "vapidKey": HostedayOptionKeys.FIREBASE_VAPID_KEY,
+}
+
+
+def _load_firebase_config_options(
+    *,
+    explicit_path: str | Path | None,
+    search_dir: Path | None,
+) -> dict[str, str]:
+    """Reads an optional Web ``firebase-config.json`` and maps its fields to ``HostedayOptionKeys``."""
+    target: Path | None = None
+    if explicit_path is not None:
+        candidate = Path(explicit_path)
+        if not candidate.is_file():
+            raise HostedayException(
+                f'Missing Firebase configuration file "{candidate}".'
+            )
+        target = candidate
+    elif search_dir is not None:
+        for candidate in (
+            search_dir / "firebase-config.json",
+            search_dir / "web" / "firebase-config.json",
+        ):
+            if candidate.is_file():
+                target = candidate
+                break
+
+    if target is None:
+        return {}
+
+    try:
+        decoded = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        if explicit_path is not None:
+            raise HostedayException(
+                f'Invalid Firebase configuration file "{target}": {exc}',
+                error=exc,
+            ) from exc
+        return {}
+
+    if not isinstance(decoded, Mapping):
+        if explicit_path is not None:
+            raise HostedayException(
+                f'Invalid Firebase configuration format in "{target}": expected a JSON object.'
+            )
+        return {}
+
+    mapped: dict[str, str] = {}
+    for json_key, option_key in _FIREBASE_JSON_FIELD_MAP.items():
+        value = decoded.get(json_key)
+        if value is not None:
+            text = str(value).strip()
+            if text:
+                mapped[option_key] = text
+    return mapped
 
 
 def _string_option(options: Mapping[str, Any], keys: Sequence[str]) -> str | None:
