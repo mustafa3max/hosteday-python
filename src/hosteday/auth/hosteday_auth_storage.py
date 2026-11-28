@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import os
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 
 class HostedayAuthStorageKeys:
@@ -99,13 +100,13 @@ class KeyringHostedayAuthStorage:
 
     def __init__(self, service_name: str = "hosteday_python") -> None:
         try:
-            import keyring  # type: ignore[import-not-found]
+            keyring: Any = importlib.import_module("keyring")
         except ImportError as exc:
             raise ImportError(
                 "KeyringHostedayAuthStorage requires the 'encrypted' extra. "
                 "Install it with: pip install hosteday_python[encrypted]"
             ) from exc
-        self._keyring = keyring
+        self._keyring: Any = keyring
         self._service_name = service_name
 
     async def read(self, key: str) -> str | None:
